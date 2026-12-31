@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Block Blast</title>
+    <style>
+        :root {
+            --bg-dark: #141a29;
+            --board-bg: #1e273d;
+            --cell-empty: #151c2c;
+            --cell-border: #2a3654;
+            --accent-blue: #3898ff;
+            --text-main: #ffffff;
+            --text-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            min-height: 100dvh;
+            overflow: hidden;
+            touch-action: none;
+            padding: 12px;
+        }
+        .game-layout { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 16px; width: 100%; max-width: 600px; }
+        .header { flex-shrink: 0; display: flex; flex-direction: column; z-index: 10; }
+        .score-board {
+            display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px;
+            background: var(--board-bg); border: 2px solid var(--cell-border); border-radius: 16px;
+            padding: 16px 12px; min-width: 108px; box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+        }
+        .score-box { display: flex; flex-direction: column; align-items: center; }
+        .score-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); font-weight: 700; margin-bottom: 2px; }
+        .score-value { font-size: 1.75rem; font-weight: 900; color: #fff; line-height: 1.1; transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .score-value.bump { transform: scale(1.25); color: #60a5fa; }
+        .score-value.best { color: #fbbf24; }
+        .voice-btn {
+            background: linear-gradient(135deg, #fb923c, #ea580c);
+            color: #fff; border: 1.5px solid rgba(255,255,255,0.35); border-radius: 10px;
+            padding: 7px 10px; font-size: 0.7rem; font-weight: 800; cursor: pointer;
+            box-shadow: 0 3px 0 #9a3412; text-align: center; width: 100%;
+        }
+        .voice-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #9a3412; }
+        .mic-btn {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            color: #fff; border: 1.5px solid rgba(255,255,255,0.35); border-radius: 10px;
+            padding: 7px 10px; font-size: 0.7rem; font-weight: 800; cursor: pointer;
+            box-shadow: 0 3px 0 #1e3a8a; text-align: center; width: 100%; transition: all 0.15s ease;
+        }
+        .mic-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #1e3a8a; }
+        .mic-btn.listening {
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+            box-shadow: 0 3px 0 #7f1d1d, 0 0 14px rgba(239, 68, 68, 0.75);
+            animation: micPulse 1.1s infinite alternate;
+        }
+        .mic-btn.recording {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            box-shadow: 0 3px 0 #7f1d1d, 0 0 16px rgba(220, 38, 38, 0.9);
+            animation: micPulse 0.7s infinite alternate;
+        }
+        @keyframes micPulse { 0% { transform: scale(1); } 100% { transform: scale(1.05); } }
+        .rec-btn {
+            background: linear-gradient(135deg, #10b981, #047857);
+            color: #fff; border: 1.5px solid rgba(255,255,255,0.35); border-radius: 10px;
+            padding: 6px 8px; font-size: 0.66rem; font-weight: 800; cursor: pointer;
+            box-shadow: 0 3px 0 #065f46; text-align: center; width: 100%;
+        }
+        .rec-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #065f46; }
+        .rec-btn.recording {
+            background: linear-gradient(135deg, #ef4444, #b91c1c);
+            box-shadow: 0 3px 0 #7f1d1d;
+            animation: micPulse 0.7s infinite alternate;
+        }
+        .mic-status { font-size: 0.62rem; color: #94a3b8; text-align: center; min-height: 14px; max-width: 96px; line-height: 1.15; }
+        .voice-upload-label {
+            font-size: 0.65rem; color: #94a3b8; text-decoration: underline; cursor: pointer; text-align: center;
+        }
+        .play-area { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; max-width: 400px; min-width: 0; }
+        .board-wrapper {
+            position: relative; width: 100%; max-width: 400px; aspect-ratio: 1 / 1;
+            background: var(--board-bg); padding: 10px; border-radius: 18px; border: 3px solid var(--cell-border);
+            box-shadow: 0 12px 30px rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; overflow: visible;
+        }
+        .board-wrapper.combo-glow { border-color: #fbbf24; box-shadow: 0 0 28px rgba(251, 191, 36, 0.45), 0 12px 30px rgba(0,0,0,0.45); }
+        .grid { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 4px; width: 100%; height: 100%; position: relative; }
+        .cell { background-color: var(--cell-empty); border-radius: 6px; position: relative; transition: background-color 0.1s ease, transform 0.15s ease, box-shadow 0.15s ease; box-shadow: inset 0 2px 4px rgba(0,0,0,0.3); }
+        .cell.filled { box-shadow: inset 0 4px 4px rgba(255,255,255,0.6), inset 0 -4px 5px rgba(0,0,0,0.4), 0 3px 6px rgba(0,0,0,0.35); border: 1.5px solid rgba(255,255,255,0.38); }
+        .cell.filled::after { content: ''; position: absolute; top: 3px; left: 3px; right: 3px; height: 35%; background: linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0) 100%); border-radius: 4px; pointer-events: none; }
+        .cell.just-placed { animation: blockSnapIn 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) forwards; }
+        @keyframes blockSnapIn { 0% { transform: scale(1.22); filter: brightness(1.35); } 55% { transform: scale(0.92); } 100% { transform: scale(1); filter: brightness(1); } }
+        .cell.filled.rainbow-shimmer { animation: rainbowPulse 1.6s linear infinite; }
+        @keyframes rainbowPulse { 0%, 100% { filter: hue-rotate(0deg) brightness(1.1); } 50% { filter: hue-rotate(45deg) brightness(1.25); } }
+        .cell.ghost { opacity: 0.48; transform: scale(0.95); border: 1.5px solid rgba(255,255,255,0.65); }
+        .cell.clear-highlight { box-shadow: inset 0 0 14px rgba(255,255,255,0.9), 0 0 16px var(--highlight-color, #ffffff); border-color: #ffffff; animation: linePulseGlow 0.55s ease-in-out infinite alternate; z-index: 5; }
+        @keyframes linePulseGlow { 0% { transform: scale(0.97); filter: brightness(1.25); } 100% { transform: scale(1.04); filter: brightness(1.65); } }
+        .cell.clearing { animation: blockBlastPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; animation-delay: var(--blast-delay, 0ms); z-index: 10; }
+        @keyframes blockBlastPop { 0% { transform: scale(1); filter: brightness(1.2); opacity: 1; } 38% { transform: scale(1.28); filter: brightness(2.2); box-shadow: 0 0 22px #ffffff; opacity: 1; } 100% { transform: scale(0); filter: brightness(2.5); opacity: 0; } }
+        .blast-beam { position: absolute; pointer-events: none; z-index: 25; border-radius: 10px; box-shadow: 0 0 24px var(--beam-color, #3898ff), 0 0 12px #ffffff; }
+        .blast-beam.horizontal { height: calc((100% - 28px) / 8); left: 8px; right: 8px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), var(--beam-color, #3898ff), rgba(255,255,255,0.95), transparent); animation: sweepHoriz 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .blast-beam.vertical { width: calc((100% - 28px) / 8); top: 8px; bottom: 8px; background: linear-gradient(180deg, transparent, rgba(255,255,255,0.95), var(--beam-color, #3898ff), rgba(255,255,255,0.95), transparent); animation: sweepVert 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes sweepHoriz { 0% { transform: scaleX(0.1) scaleY(1.4); opacity: 1; } 50% { transform: scaleX(1.04) scaleY(1.15); opacity: 1; } 100% { transform: scaleX(1.08) scaleY(0); opacity: 0; } }
+        @keyframes sweepVert { 0% { transform: scaleY(0.1) scaleX(1.4); opacity: 1; } 50% { transform: scaleY(1.04) scaleX(1.15); opacity: 1; } 100% { transform: scaleY(1.08) scaleX(0); opacity: 0; } }
+        .blast-shard { position: absolute; pointer-events: none; z-index: 30; border-radius: 4px; box-shadow: inset 0 2px 2px rgba(255,255,255,0.7), 0 2px 6px rgba(0,0,0,0.4); animation: shardFly 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes shardFly { 0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.15); opacity: 0; } }
+        .tray { width: 100%; max-width: 400px; height: 115px; display: flex; justify-content: space-around; align-items: center; background: rgba(30, 39, 61, 0.85); border-radius: 18px; border: 2px solid var(--cell-border); padding: 8px; }
+        .slot { width: 30%; height: 100%; display: flex; align-items: center; justify-content: center; position: relative; cursor: grab; }
+        .slot:active { cursor: grabbing; }
+        .piece-preview { display: grid; gap: 3px; transition: transform 0.15s ease, opacity 0.2s ease; pointer-events: none; }
+        .slot.spawn-in .piece-preview { animation: trayPieceSpawn 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+        @keyframes trayPieceSpawn { 0% { transform: scale(0) translateY(18px); opacity: 0; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+        .slot.used .piece-preview { opacity: 0; transform: scale(0.5); }
+        .slot.dragging .piece-preview { opacity: 0.2; }
+        .mini-block { width: 18px; height: 18px; border-radius: 5px; box-shadow: inset 0 3px 3px rgba(255,255,255,0.6), inset 0 -3px 3px rgba(0,0,0,0.35), 0 2px 4px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.4); }
+        .mini-empty { width: 18px; height: 18px; background: transparent; }
+        #drag-layer { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 1000; display: none; transform-origin: center center; }
+        .drag-grid { display: grid; gap: 4px; animation: dragPickupPop 0.14s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes dragPickupPop { 0% { transform: scale(0.75); } 100% { transform: scale(1); } }
+        .drag-block { border-radius: 6px; box-shadow: inset 0 4px 4px rgba(255,255,255,0.65), inset 0 -4px 5px rgba(0,0,0,0.4), 0 12px 24px rgba(0,0,0,0.55); border: 1.5px solid rgba(255,255,255,0.5); }
+        .blast-callout {
+            position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+            display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 60;
+            animation: calloutBounce 1.15s cubic-bezier(0.22, 1.4, 0.36, 1) forwards; text-align: center;
+        }
+        .callout-word {
+            font-size: 1.85rem; font-weight: 900; font-style: italic; letter-spacing: 0.5px;
+            background: linear-gradient(180deg, #ffffff 15%, #fde047 65%, #f59e0b 100%);
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 4px 0 #1e1b4b) drop-shadow(0 0 16px rgba(251, 191, 36, 0.85));
+            white-space: nowrap;
+        }
+        .callout-sub { font-size: 1.1rem; font-weight: 900; color: #38bdf8; text-shadow: 0 3px 0 #0f172a, 0 0 10px rgba(56, 189, 248, 0.9); margin-top: 2px; }
+        @keyframes calloutBounce {
+            0% { transform: translate(-50%, -20%) scale(0.3) rotate(-6deg); opacity: 0; }
+            22% { transform: translate(-50%, -55%) scale(1.18) rotate(2deg); opacity: 1; }
+            45% { transform: translate(-50%, -50%) scale(0.98) rotate(0deg); opacity: 1; }
+            78% { transform: translate(-50%, -62%) scale(1.02); opacity: 1; }
+            100% { transform: translate(-50%, -95%) scale(0.9); opacity: 0; }
+        }
+        .floating-popup { position: absolute; font-weight: 900; font-size: 1.4rem; color: #fff; text-shadow: 0 3px 0 #111827, 0 0 12px rgba(56, 152, 255, 0.9); pointer-events: none; z-index: 55; animation: floatUp 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards; white-space: nowrap; }
+        @keyframes floatUp { 0% { transform: translate(-50%, 0) scale(0.6); opacity: 0; } 25% { transform: translate(-50%, -14px) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -52px) scale(1); opacity: 0; } }
+        .modal-overlay { position: fixed; inset: 0; background: rgba(10, 14, 23, 0.85); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+        .modal-overlay.active { display: flex; }
+        .modal-card { background: var(--board-bg); border: 3px solid var(--accent-blue); border-radius: 24px; padding: 28px 24px; max-width: 360px; width: 100%; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6); }
+        .modal-title { font-size: 1.8rem; font-weight: 900; color: #60a5fa; margin-bottom: 6px; }
+        .modal-subtitle { font-size: 0.95rem; color: #e2e8f0; margin-bottom: 20px; background: rgba(0,0,0,0.25); padding: 10px; border-radius: 12px; }
+        .modal-stats { display: flex; justify-content: space-around; margin-bottom: 24px; background: var(--cell-empty); padding: 14px; border-radius: 16px; }
+        .btn-primary { background: linear-gradient(135deg, #3898ff, #2563eb); color: white; border: none; width: 100%; padding: 14px; font-size: 1.1rem; font-weight: 800; border-radius: 14px; cursor: pointer; box-shadow: 0 6px 0 #1e40af; }
+        .btn-primary:active { transform: translateY(4px); box-shadow: 0 2px 0 #1e40af; }
+        .shake { animation: boardShake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+        @keyframes boardShake { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-5px, 2px) rotate(-0.6deg); } 40% { transform: translate(5px, -2px) rotate(0.6deg); } 60% { transform: translate(-3px, 1px) rotate(-0.3deg); } 80% { transform: translate(3px, -1px); } }
+        @media (max-width: 520px) {
+            .game-layout { gap: 10px; }
+            .score-board { min-width: 82px; padding: 12px 8px; gap: 10px; }
+            .score-value { font-size: 1.35rem; }
+            .tray { height: 96px; }
+            .mini-block, .mini-empty { width: 15px; height: 15px; }
+            .callout-word { font-size: 1.55rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-layout">
+        <div class="header">
+            <div class="score-board">
+                <div class="score-box">
+                    <span class="score-label">Score</span>
+                    <span class="score-value" id="score">0</span>
+                </div>
+                <div class="score-box">
+                    <span class="score-label">Best</span>
+                    <span class="score-value best" id="best-score">0</span>
+                </div>
+                <button class="mic-btn" id="mic-btn" type="button">🎤 Say It</button>
+                <button class="rec-btn" id="rec-btn" type="button">⏺ Record Mine</button>
+                <div class="mic-status" id="mic-status"></div>
+                <button class="voice-btn" id="voice-line-btn" type="button">🔊 Play Voice</button>
+                <label class="voice-upload-label" for="custom-voice-input" title="Load your own MP3/WAV clip">Load Audio File</label>
+                <input type="file" id="custom-voice-input" accept="audio/*" style="display:none">
+            </div>
+        </div>
+        <div class="play-area">
+            <div class="board-wrapper" id="board-wrapper">
+                <div class="grid" id="grid"></div>
+            </div>
+            <div class="tray" id="tray">
+                <div class="slot" data-slot="0"></div>
+                <div class="slot" data-slot="1"></div>
+                <div class="slot" data-slot="2"></div>
+            </div>
+        </div>
+    </div>
+    <div id="drag-layer"></div>
+    <div class="modal-overlay" id="gameover-modal">
+        <div class="modal-card">
+            <div class="modal-title">NO MORE MOVES!</div>
+            <div class="modal-subtitle">Out of space! No more moves left on the board.</div>
+            <div class="modal-stats">
+                <div class="score-box">
+                    <span class="score-label">Final Score</span>
+                    <span class="score-value" id="final-score">0</span>
+                </div>
+                <div class="score-box">
+                    <span class="score-label">Best</span>
+                    <span class="score-value best" id="final-best">0</span>
+                </div>
+            </div>
+            <button class="btn-primary" id="play-again-btn">PLAY AGAIN</button>
+        </div>
+    </div>
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let customAudioUrl = null;
+        let activeVoiceAudio = null;
+        let recognition = null;
+        let isListening = false;
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let isRecording = false;
+        let autoRecordOnListen = false;
+
+        function playTone(freq, type, duration, vol = 0.15) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function sfxPickup() { playTone(380, 'sine', 0.08, 0.12); }
+        function sfxDrop() { playTone(210, 'triangle', 0.1, 0.18); setTimeout(() => playTone(310, 'sine', 0.08, 0.12), 40); }
+        function sfxClear(combo) {
+            const base = 440 + (combo * 75);
+            playTone(base, 'sine', 0.18, 0.18);
+            setTimeout(() => playTone(base * 1.25, 'sine', 0.22, 0.18), 65);
+            setTimeout(() => playTone(base * 1.5, 'triangle', 0.28, 0.16), 130);
+            if (combo >= 2) setTimeout(() => playTone(base * 2, 'sine', 0.35, 0.14), 195);
+        }
+        function sfxGameOver() { playTone(300, 'sawtooth', 0.2, 0.12); setTimeout(() => playTone(220, 'sawtooth', 0.35, 0.12), 180); }
+
+        function pickBestMaleVoice() {
+            if (!('speechSynthesis' in window)) return null;
+            const voices = window.speechSynthesis.getVoices();
+            const preferred = [
+                'Google US English',
+                'Microsoft Guy Online',
+                'Microsoft Andrew Online',
+                'Microsoft Christopher Online',
+                'Microsoft Davis Online',
+                'Alex',
+                'Daniel',
+                'Microsoft David'
+            ];
+            for (const name of preferred) {
+                const match = voices.find(v => v.name.includes(name));
+                if (match) return match;
+            }
+            return voices.find(v => v.lang && v.lang.startsWith('en')) || null;
+        }
+
+        function setCustomRecordingBlob(blob, persist = true) {
+            if (!blob) return;
+            if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+            customAudioUrl = URL.createObjectURL(blob);
+            const recBtn = document.getElementById('rec-btn');
+            if (recBtn) recBtn.textContent = '✅ My Voice Saved';
+            if (persist) saveRecordingToIndexedDB(blob);
+        }
+
+        function saveRecordingToIndexedDB(blob) {
+            if (!window.indexedDB) return;
+            try {
+                const req = indexedDB.open(DB_NAME, 2);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+                    if (!db.objectStoreNames.contains('recordings')) db.createObjectStore('recordings');
+                };
+                req.onsuccess = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('recordings')) return;
+                    const tx = db.transaction('recordings', 'readwrite');
+                    tx.objectStore('recordings').put(blob, 'colorful_blocks_clip');
+                };
+            } catch (e) {}
+        }
+
+        function loadRecordingFromIndexedDB() {
+            if (!window.indexedDB) return;
+            try {
+                const req = indexedDB.open(DB_NAME, 2);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+                    if (!db.objectStoreNames.contains('recordings')) db.createObjectStore('recordings');
+                };
+                req.onsuccess = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('recordings')) return;
+                    const tx = db.transaction('recordings', 'readonly');
+                    const getReq = tx.objectStore('recordings').get('colorful_blocks_clip');
+                    getReq.onsuccess = () => {
+                        if (getReq.result) {
+                            setCustomRecordingBlob(getReq.result, false);
+                        }
+                    };
+                };
+            } catch (e) {}
+        }
+
+        function triggerColorfulBlocksEffect() {
+            const cells = gridEl.children;
+            for (let i = 0; i < cells.length; i++) {
+                if (cells[i].classList.contains('filled')) {
+                    cells[i].classList.remove('rainbow-shimmer');
+                    void cells[i].offsetWidth;
+                    cells[i].classList.add('rainbow-shimmer');
+                }
+            }
+            if (customAudioUrl) {
+                if (activeVoiceAudio) {
+                    activeVoiceAudio.pause();
+                    activeVoiceAudio.currentTime = 0;
+                }
+                activeVoiceAudio = new Audio(customAudioUrl);
+                activeVoiceAudio.play().catch(() => {});
+                return;
+            }
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance('What? What is this? Look at all those colorful blocks!');
+            const voice = pickBestMaleVoice();
+            if (voice) utter.voice = voice;
+            utter.pitch = 1.08;
+            utter.rate = 1.12;
+            utter.volume = 1.0;
+            window.speechSynthesis.speak(utter);
+        }
+
+        async function startVoiceCapture(playAfterStop = true) {
+            const recBtn = document.getElementById('rec-btn');
+            const micStatus = document.getElementById('mic-status');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                micStatus.textContent = 'Mic recording unsupported';
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                recordedChunks = [];
+                mediaRecorder = new MediaRecorder(stream);
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+                };
+                mediaRecorder.onstop = () => {
+                    isRecording = false;
+                    recBtn.classList.remove('recording');
+                    stream.getTracks().forEach(t => t.stop());
+                    if (recordedChunks.length > 0) {
+                        const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+                        setCustomRecordingBlob(blob, true);
+                        micStatus.textContent = 'Playing yours!';
+                        if (playAfterStop) triggerColorfulBlocksEffect();
+                    }
+                    setTimeout(() => {
+                        if (!isListening && !isRecording) micStatus.textContent = '';
+                    }, 2200);
+                };
+                mediaRecorder.start();
+                isRecording = true;
+                recBtn.classList.add('recording');
+                recBtn.textContent = '⏹ Stop & Save';
+                micStatus.textContent = 'Recording your voice...';
+            } catch (err) {
+                micStatus.textContent = 'Allow mic access';
+            }
+        }
+
+        function stopVoiceCapture() {
+            if (mediaRecorder && isRecording) {
+                try { mediaRecorder.stop(); } catch (e) {}
+            }
+        }
+
+        function setupSpeechRecognition() {
+            const micBtn = document.getElementById('mic-btn');
+            const recBtn = document.getElementById('rec-btn');
+            const micStatus = document.getElementById('mic-status');
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+            recBtn.addEventListener('click', () => {
+                if (isRecording) {
+                    stopVoiceCapture();
+                } else {
+                    if (isListening && recognition) {
+                        try { recognition.stop(); } catch (e) {}
+                    }
+                    startVoiceCapture(true);
+                }
+            });
+
+            if (!SpeechRecognition) {
+                micBtn.addEventListener('click', () => {
+                    if (isRecording) stopVoiceCapture();
+                    else startVoiceCapture(true);
+                });
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.lang = 'en-US';
+            recognition.continuous = false;
+            recognition.interimResults = true;
+
+            recognition.onstart = () => {
+                isListening = true;
+                micBtn.classList.add('listening');
+                micBtn.textContent = '🛑 Listening';
+                micStatus.textContent = customAudioUrl
+                    ? 'Say phrase to play yours'
+                    : 'Say "Look at all those colorful blocks"';
+                if (!customAudioUrl && !isRecording) {
+                    autoRecordOnListen = true;
+                    startVoiceCapture(false);
+                } else {
+                    autoRecordOnListen = false;
+                }
+            };
+
+            recognition.onresult = (event) => {
+                let transcript = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    transcript += event.results[i][0].transcript.toLowerCase();
+                }
+                if (
+                    transcript.includes('colorful block') ||
+                    transcript.includes('colourful block') ||
+                    transcript.includes('all those') ||
+                    transcript.includes('all these')
+                ) {
+                    micStatus.textContent = 'Playing your voice!';
+                    try { recognition.stop(); } catch (e) {}
+                    if (isRecording) {
+                        stopVoiceCapture();
+                    } else {
+                        triggerColorfulBlocksEffect();
+                    }
+                }
+            };
+
+            recognition.onerror = (event) => {
+                isListening = false;
+                micBtn.classList.remove('listening');
+                micBtn.textContent = '🎤 Say It';
+                if (autoRecordOnListen && isRecording) {
+                    recordedChunks = [];
+                    stopVoiceCapture();
+                }
+                micStatus.textContent = event.error === 'not-allowed' ? 'Allow mic access' : 'Try again';
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                micBtn.classList.remove('listening');
+                micBtn.textContent = '🎤 Say It';
+                if (autoRecordOnListen && isRecording) {
+                    autoRecordOnListen = false;
+                    stopVoiceCapture();
+                }
+                setTimeout(() => {
+                    if (!isListening && !isRecording) micStatus.textContent = '';
+                }, 2200);
+            };
+
+            micBtn.addEventListener('click', () => {
+                if (isListening) {
+                    try { recognition.stop(); } catch (e) {}
+                } else {
+                    try { recognition.start(); } catch (e) {}
+                }
+            });
+        }
+
+        const GRID_SIZE = 8;
+        const COLORS = ['#ff8800', '#22e559', '#3898ff', '#ff4757', '#ffd32a', '#be2edd', '#00d2d3'];
+        const SHAPE_CODES = [
+            '1', '11', '1/1', '111', '1/1/1', '1111', '1/1/1/1', '11111', '1/1/1/1/1',
+            '11/11', '11/11/11', '111/111', '111/111/111',
+            '11/10', '11/01', '10/11', '01/11',
+            '111/100/100', '111/001/001', '100/100/111', '001/001/111',
+            '10/10/11', '111/100', '11/01/01', '001/111',
+            '01/01/11', '100/111', '11/10/10', '111/001',
+            '111/010', '010/111', '10/11/10', '01/11/01',
+            '110/011', '011/110', '01/11/10', '10/11/01',
+            '010/111/010',
+            '10/01', '01/10', '100/010/001', '001/010/100', '1'
+        ];
+        const SHAPES = SHAPE_CODES.map(code => code.split('/').map(r => [...r].map(Number)));
+
+        const SHARED_BEST_KEY = 'blockblast_global_best_v1';
+        const DB_NAME = 'BlockBlastGlobalSaveDB';
+        const STORE_NAME = 'highscores';
+
+        function readSyncedBestScore() {
+            let maxVal = 0;
+            try {
+                maxVal = Math.max(
+                    maxVal,
+                    parseInt(localStorage.getItem(SHARED_BEST_KEY) || '0', 10) || 0,
+                    parseInt(localStorage.getItem('blockblast_best') || '0', 10) || 0
+                );
+            } catch (e) {}
+            try {
+                if (window.name && window.name.startsWith('BB_BEST:')) {
+                    maxVal = Math.max(maxVal, parseInt(window.name.split(':')[1] || '0', 10) || 0);
+                }
+            } catch (e) {}
+            try {
+                const match = document.cookie.match(/(?:^|;\s*)blockblast_global_best=(\d+)/);
+                if (match && match[1]) maxVal = Math.max(maxVal, parseInt(match[1], 10) || 0);
+            } catch (e) {}
+            return maxVal;
+        }
+
+        function writeSyncedBestScore(val) {
+            const cleanVal = Math.max(0, Math.floor(Number(val) || 0));
+            try {
+                localStorage.setItem(SHARED_BEST_KEY, String(cleanVal));
+                localStorage.setItem('blockblast_best', String(cleanVal));
+            } catch (e) {}
+            try { window.name = 'BB_BEST:' + cleanVal; } catch (e) {}
+            try { document.cookie = `blockblast_global_best=${cleanVal}; max-age=315360000; path=/`; } catch (e) {}
+            syncIndexedDBBestScore(cleanVal);
+        }
+
+        function syncIndexedDBBestScore(candidateVal, onResolved) {
+            if (!window.indexedDB) { if (onResolved) onResolved(candidateVal); return; }
+            try {
+                const req = indexedDB.open(DB_NAME, 2);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+                    if (!db.objectStoreNames.contains('recordings')) db.createObjectStore('recordings');
+                };
+                req.onsuccess = (e) => {
+                    const db = e.target.result;
+                    const tx = db.transaction(STORE_NAME, 'readwrite');
+                    const store = tx.objectStore(STORE_NAME);
+                    const getReq = store.get('best');
+                    getReq.onsuccess = () => {
+                        const stored = parseInt(getReq.result || '0', 10) || 0;
+                        const unified = Math.max(stored, candidateVal);
+                        if (unified !== stored) store.put(unified, 'best');
+                        if (onResolved) onResolved(unified);
+                    };
+                    getReq.onerror = () => { if (onResolved) onResolved(candidateVal); };
+                };
+                req.onerror = () => { if (onResolved) onResolved(candidateVal); };
+            } catch (e) { if (onResolved) onResolved(candidateVal); }
+        }
+
+        let board = [];
+        let trayPieces = [null, null, null];
+        let score = 0;
+        let displayedScore = 0;
+        let bestScore = readSyncedBestScore();
+        let comboStreak = 0;
+        let movesSinceLastClear = 0;
+        let activeDrag = null;
+        let cellSize = 40;
+
+        const gridEl = document.getElementById('grid');
+        const boardWrapper = document.getElementById('board-wrapper');
+        const slots = document.querySelectorAll('.slot');
+        const dragLayer = document.getElementById('drag-layer');
+        const scoreEl = document.getElementById('score');
+        const bestScoreEl = document.getElementById('best-score');
+
+        function applyUnifiedBest(newBest) {
+            if (newBest > bestScore) bestScore = newBest;
+            bestScoreEl.textContent = bestScore;
+            writeSyncedBestScore(bestScore);
+        }
+
+        function init() {
+            if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+            bestScore = readSyncedBestScore();
+            bestScoreEl.textContent = bestScore;
+            writeSyncedBestScore(bestScore);
+            syncIndexedDBBestScore(bestScore, (resolved) => { if (resolved > bestScore) applyUnifiedBest(resolved); });
+            loadRecordingFromIndexedDB();
+
+            window.addEventListener('storage', (e) => {
+                if (e.key === SHARED_BEST_KEY || e.key === 'blockblast_best') {
+                    const incoming = parseInt(e.newValue || '0', 10);
+                    if (!isNaN(incoming) && incoming > bestScore) { bestScore = incoming; bestScoreEl.textContent = bestScore; }
+                }
+            });
+            window.addEventListener('focus', () => {
+                const latest = readSyncedBestScore();
+                if (latest > bestScore) applyUnifiedBest(latest);
+            });
+
+            createGridDOM();
+            startNewGame();
+            setupEvents();
+            setupSpeechRecognition();
+        }
+
+        function createGridDOM() {
+            gridEl.innerHTML = '';
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+                    gridEl.appendChild(cell);
+                }
+            }
+        }
+
+        function startNewGame() {
+            board = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+            score = 0;
+            displayedScore = 0;
+            comboStreak = 0;
+            movesSinceLastClear = 0;
+            scoreEl.textContent = '0';
+            boardWrapper.classList.remove('combo-glow');
+            renderBoard();
+            refillTray();
+            document.getElementById('gameover-modal').classList.remove('active');
+        }
+
+        function animateScoreRoll(target) {
+            scoreEl.classList.remove('bump');
+            void scoreEl.offsetWidth;
+            scoreEl.classList.add('bump');
+            const start = displayedScore;
+            const diff = target - start;
+            const startTime = performance.now();
+            function tick(now) {
+                const progress = Math.min(1, (now - startTime) / 260);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                displayedScore = Math.round(start + diff * eased);
+                scoreEl.textContent = displayedScore;
+                if (progress < 1) requestAnimationFrame(tick);
+                else { displayedScore = target; scoreEl.textContent = target; scoreEl.classList.remove('bump'); }
+            }
+            requestAnimationFrame(tick);
+        }
+
+        function updateScore(points) {
+            score += points;
+            animateScoreRoll(score);
+            const highest = Math.max(bestScore, readSyncedBestScore(), score);
+            if (highest !== bestScore) applyUnifiedBest(highest);
+        }
+
+        function cloneBoard(b) { return b.map(row => [...row]); }
+
+        function canPlaceOnBoard(b, matrix, startR, startC) {
+            for (let r = 0; r < matrix.length; r++) {
+                for (let c = 0; c < matrix[0].length; c++) {
+                    if (matrix[r][c]) {
+                        const nr = startR + r, nc = startC + c;
+                        if (nr < 0 || nr >= GRID_SIZE || nc < 0 || nc >= GRID_SIZE || b[nr][nc] !== null) return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function simulateMove(b, matrix, startR, startC) {
+            const next = cloneBoard(b);
+            let snugEdges = 0;
+            for (let r = 0; r < matrix.length; r++) {
+                for (let c = 0; c < matrix[0].length; c++) {
+                    if (matrix[r][c]) {
+                        const nr = startR + r, nc = startC + c;
+                        next[nr][nc] = '#fff';
+                        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+                            const ar = nr + dr, ac = nc + dc;
+                            if (ar < 0 || ar >= GRID_SIZE || ac < 0 || ac >= GRID_SIZE) snugEdges += 1;
+                            else if (b[ar][ac] !== null) snugEdges += 2;
+                        }
+                    }
+                }
+            }
+            const rowsToClear = [], colsToClear = [];
+            for (let r = 0; r < GRID_SIZE; r++) if (next[r].every(cell => cell !== null)) rowsToClear.push(r);
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < GRID_SIZE; r++) if (next[r][c] === null) { full = false; break; }
+                if (full) colsToClear.push(c);
+            }
+            rowsToClear.forEach(r => { for (let c = 0; c < GRID_SIZE; c++) next[r][c] = null; });
+            colsToClear.forEach(c => { for (let r = 0; r < GRID_SIZE; r++) next[r][c] = null; });
+            return { board: next, linesCleared: rowsToClear.length + colsToClear.length, snugEdges };
+        }
+
+        function pickSmartShapeForBoard(b, preferLineClear = true) {
+            let filledCount = 0;
+            for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) if (b[r][c] !== null) filledCount++;
+
+            if (filledCount <= 4) {
+                const starterPool = SHAPES.filter(m => {
+                    let cells = 0; m.forEach(row => row.forEach(v => cells += v));
+                    return cells >= 2 && cells <= 6;
+                });
+                const chosen = starterPool[Math.floor(Math.random() * starterPool.length)];
+                const validMoves = [];
+                for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) if (canPlaceOnBoard(b, chosen, r, c)) validMoves.push({ r, c });
+                const spot = validMoves[Math.floor(Math.random() * validMoves.length)] || { r: 2, c: 2 };
+                return { matrix: chosen, nextBoard: simulateMove(b, chosen, spot.r, spot.c).board };
+            }
+
+            const candidates = [];
+            for (const matrix of SHAPES) {
+                let blockCells = 0; matrix.forEach(row => row.forEach(v => blockCells += v));
+                let bestPlacement = null, bestPlacementScore = -Infinity;
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    for (let c = 0; c < GRID_SIZE; c++) {
+                        if (!canPlaceOnBoard(b, matrix, r, c)) continue;
+                        const sim = simulateMove(b, matrix, r, c);
+                        let moveScore = sim.linesCleared * 140 + (sim.linesCleared >= 2 ? 120 : 0) + sim.snugEdges * 4 + blockCells * 3;
+                        if (matrix.length >= 2 && matrix[0].length >= 2 && blockCells <= 4 && sim.snugEdges >= blockCells * 3) moveScore += 35;
+                        if (moveScore > bestPlacementScore) { bestPlacementScore = moveScore; bestPlacement = sim; }
+                    }
+                }
+                if (bestPlacement) {
+                    let weight = Math.max(1, bestPlacementScore);
+                    if (preferLineClear && bestPlacement.linesCleared > 0) weight *= 4.5;
+                    else if (bestPlacement.snugEdges >= blockCells * 3) weight *= 2.4;
+                    if (blockCells === 1 && filledCount < 44) weight *= 0.25;
+                    candidates.push({ matrix, nextBoard: bestPlacement.board, weight });
+                }
+            }
+
+            if (candidates.length === 0) return { matrix: SHAPES[Math.floor(Math.random() * SHAPES.length)], nextBoard: b };
+            candidates.sort((a, b) => b.weight - a.weight);
+            const topPool = candidates.slice(0, Math.min(6, candidates.length));
+            const totalWeight = topPool.reduce((sum, item) => sum + item.weight, 0);
+            let roll = Math.random() * totalWeight;
+            for (const item of topPool) {
+                roll -= item.weight;
+                if (roll <= 0) return { matrix: item.matrix, nextBoard: item.nextBoard };
+            }
+            return { matrix: topPool[0].matrix, nextBoard: topPool[0].nextBoard };
+        }
+
+        function generateSmartTray() {
+            let simBoard = cloneBoard(board);
+            const selectedMatrices = [];
+            for (let step = 0; step < 3; step++) {
+                const pick = pickSmartShapeForBoard(simBoard, step >= 1 || Math.random() < 0.75);
+                selectedMatrices.push(pick.matrix);
+                simBoard = pick.nextBoard;
+            }
+            for (let i = selectedMatrices.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [selectedMatrices[i], selectedMatrices[j]] = [selectedMatrices[j], selectedMatrices[i]];
+            }
+            const usedColors = new Set();
+            return selectedMatrices.map(matrix => {
+                let color = COLORS[Math.floor(Math.random() * COLORS.length)], attempts = 0;
+                while (usedColors.has(color) && attempts < 10) { color = COLORS[Math.floor(Math.random() * COLORS.length)]; attempts++; }
+                usedColors.add(color);
+                return { matrix, color };
+            });
+        }
+
+        function refillTray() {
+            const smartPieces = generateSmartTray();
+            for (let i = 0; i < 3; i++) { trayPieces[i] = smartPieces[i]; renderSlot(i, true); }
+            checkGameOver();
+        }
+
+        function renderSlot(index, animateSpawn = false) {
+            const slot = slots[index];
+            slot.innerHTML = '';
+            slot.classList.remove('used', 'dragging', 'spawn-in');
+            const piece = trayPieces[index];
+            if (!piece) { slot.classList.add('used'); return; }
+            const rows = piece.matrix.length, cols = piece.matrix[0].length;
+            const preview = document.createElement('div');
+            preview.className = 'piece-preview';
+            preview.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const block = document.createElement('div');
+                    if (piece.matrix[r][c]) { block.className = 'mini-block'; block.style.backgroundColor = piece.color; }
+                    else block.className = 'mini-empty';
+                    preview.appendChild(block);
+                }
+            }
+            slot.appendChild(preview);
+            if (animateSpawn) { slot.style.animationDelay = `${index * 60}ms`; void slot.offsetWidth; slot.classList.add('spawn-in'); }
+        }
+
+        function renderBoard(placedCoords = null) {
+            const cells = gridEl.children;
+            const isHighCombo = comboStreak >= 2;
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cell = cells[r * GRID_SIZE + c];
+                    const color = board[r][c];
+                    cell.className = 'cell';
+                    cell.style.backgroundColor = '';
+                    cell.style.removeProperty('--blast-delay');
+                    cell.style.removeProperty('--highlight-color');
+                    if (color) {
+                        cell.classList.add('filled');
+                        cell.style.backgroundColor = color;
+                        if (isHighCombo) cell.classList.add('rainbow-shimmer');
+                        if (placedCoords && placedCoords.has(`${r},${c}`)) cell.classList.add('just-placed');
+                    }
+                }
+            }
+        }
+
+        function clearGhosts() {
+            const cells = gridEl.children;
+            for (let i = 0; i < cells.length; i++) {
+                cells[i].classList.remove('ghost', 'clear-highlight');
+                cells[i].style.removeProperty('--highlight-color');
+                const r = Math.floor(i / GRID_SIZE), c = i % GRID_SIZE;
+                cells[i].style.backgroundColor = board[r][c] || '';
+            }
+        }
+
+        function canPlace(matrix, startR, startC) { return canPlaceOnBoard(board, matrix, startR, startC); }
+
+        function showGhostAndPreview(piece, startR, startC) {
+            clearGhosts();
+            if (!canPlace(piece.matrix, startR, startC)) return;
+            const cells = gridEl.children;
+            const tempBoard = cloneBoard(board);
+            for (let r = 0; r < piece.matrix.length; r++) {
+                for (let c = 0; c < piece.matrix[0].length; c++) {
+                    if (piece.matrix[r][c]) {
+                        const nr = startR + r, nc = startC + c;
+                        tempBoard[nr][nc] = piece.color;
+                        const cell = cells[nr * GRID_SIZE + nc];
+                        cell.classList.add('ghost');
+                        cell.style.backgroundColor = piece.color;
+                    }
+                }
+            }
+            for (let r = 0; r < GRID_SIZE; r++) {
+                if (tempBoard[r].every(val => val !== null)) {
+                    for (let c = 0; c < GRID_SIZE; c++) {
+                        const cell = cells[r * GRID_SIZE + c];
+                        cell.classList.add('clear-highlight');
+                        cell.style.setProperty('--highlight-color', piece.color);
+                        if (board[r][c]) cell.style.backgroundColor = piece.color;
+                    }
+                }
+            }
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < GRID_SIZE; r++) if (tempBoard[r][c] === null) { full = false; break; }
+                if (full) {
+                    for (let r = 0; r < GRID_SIZE; r++) {
+                        const cell = cells[r * GRID_SIZE + c];
+                        cell.classList.add('clear-highlight');
+                        cell.style.setProperty('--highlight-color', piece.color);
+                        if (board[r][c]) cell.style.backgroundColor = piece.color;
+                    }
+                }
+            }
+        }
+
+        function placePiece(slotIndex, startR, startC) {
+            const piece = trayPieces[slotIndex];
+            let blockCount = 0;
+            const placedCoords = new Set();
+            for (let r = 0; r < piece.matrix.length; r++) {
+                for (let c = 0; c < piece.matrix[0].length; c++) {
+                    if (piece.matrix[r][c]) {
+                        const nr = startR + r, nc = startC + c;
+                        board[nr][nc] = piece.color;
+                        placedCoords.add(`${nr},${nc}`);
+                        blockCount++;
+                    }
+                }
+            }
+            trayPieces[slotIndex] = null;
+            renderSlot(slotIndex, false);
+            renderBoard(placedCoords);
+            sfxDrop();
+            updateScore(blockCount * 10);
+            const didClear = checkAndClearLines(startR, startC, piece.color);
+            if (trayPieces.every(p => p === null)) setTimeout(refillTray, didClear ? 380 : 200);
+            else setTimeout(checkGameOver, didClear ? 380 : 200);
+        }
+
+        function spawnShockwaveBeams(rowsToClear, colsToClear, color) {
+            rowsToClear.forEach(r => {
+                const beam = document.createElement('div');
+                beam.className = 'blast-beam horizontal';
+                beam.style.setProperty('--beam-color', color);
+                beam.style.top = `calc(${((r + 0.5) / GRID_SIZE) * 100}% - ((100% - 28px) / 16))`;
+                boardWrapper.appendChild(beam);
+                setTimeout(() => beam.remove(), 400);
+            });
+            colsToClear.forEach(c => {
+                const beam = document.createElement('div');
+                beam.className = 'blast-beam vertical';
+                beam.style.setProperty('--beam-color', color);
+                beam.style.left = `calc(${((c + 0.5) / GRID_SIZE) * 100}% - ((100% - 28px) / 16))`;
+                boardWrapper.appendChild(beam);
+                setTimeout(() => beam.remove(), 400);
+            });
+        }
+
+        function spawnCellShards(r, c, color) {
+            const centerX = ((c + 0.5) / GRID_SIZE) * 100, centerY = ((r + 0.5) / GRID_SIZE) * 100;
+            const shardSize = Math.max(6, Math.round(cellSize * 0.34));
+            for (let i = 0; i < 4; i++) {
+                const shard = document.createElement('div');
+                shard.className = 'blast-shard';
+                shard.style.width = `${shardSize}px`;
+                shard.style.height = `${shardSize}px`;
+                shard.style.backgroundColor = color;
+                shard.style.left = `${centerX}%`;
+                shard.style.top = `${centerY}%`;
+                const angle = (Math.PI / 2) * i + (Math.random() * 0.7 - 0.35);
+                const dist = 28 + Math.random() * 38;
+                shard.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+                shard.style.setProperty('--dy', `${Math.sin(angle) * dist + 14}px`);
+                shard.style.setProperty('--rot', `${Math.random() * 240 - 120}deg`);
+                boardWrapper.appendChild(shard);
+                setTimeout(() => shard.remove(), 560);
+            }
+        }
+
+        function checkAndClearLines(lastR, lastC, pieceColor) {
+            const rowsToClear = [], colsToClear = [];
+            for (let r = 0; r < GRID_SIZE; r++) if (board[r].every(cell => cell !== null)) rowsToClear.push(r);
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let full = true;
+                for (let r = 0; r < GRID_SIZE; r++) if (board[r][c] === null) { full = false; break; }
+                if (full) colsToClear.push(c);
+            }
+            const totalLines = rowsToClear.length + colsToClear.length;
+            if (totalLines === 0) {
+                movesSinceLastClear++;
+                if (movesSinceLastClear >= 3) { comboStreak = 0; boardWrapper.classList.remove('combo-glow'); }
+                return false;
+            }
+            movesSinceLastClear = 0;
+            comboStreak++;
+            if (comboStreak >= 2) boardWrapper.classList.add('combo-glow');
+
+            const cells = gridEl.children;
+            const clearedCoords = new Map();
+            rowsToClear.forEach(r => { for (let c = 0; c < GRID_SIZE; c++) clearedCoords.set(`${r},${c}`, board[r][c] || pieceColor); });
+            colsToClear.forEach(c => { for (let r = 0; r < GRID_SIZE; r++) clearedCoords.set(`${r},${c}`, board[r][c] || pieceColor); });
+
+            clearedCoords.forEach((cellColor, coord) => {
+                const [r, c] = coord.split(',').map(Number);
+                const delay = (Math.abs(r - lastR) + Math.abs(c - lastC)) * 22;
+                const cellEl = cells[r * GRID_SIZE + c];
+                cellEl.style.setProperty('--blast-delay', `${delay}ms`);
+                cellEl.classList.add('clearing');
+                board[r][c] = null;
+                setTimeout(() => spawnCellShards(r, c, cellColor), delay);
+            });
+
+            spawnShockwaveBeams(rowsToClear, colsToClear, pieceColor);
+            const isCleanSweep = board.every(row => row.every(val => val === null));
+            const lineBonus = totalLines * 100 * comboStreak + (isCleanSweep ? 300 : 0);
+            updateScore(lineBonus);
+            sfxClear(comboStreak);
+
+            boardWrapper.classList.remove('shake');
+            void boardWrapper.offsetWidth;
+            boardWrapper.classList.add('shake');
+
+            let calloutWord = '';
+            if (isCleanSweep) { calloutWord = 'CLEAN SWEEP!'; }
+            else if (totalLines >= 4) { calloutWord = 'UNBELIEVABLE!'; }
+            else if (totalLines === 3) { calloutWord = 'AMAZING!'; }
+            else if (totalLines === 2) { calloutWord = 'SWEET!'; }
+            else if (comboStreak >= 2) { calloutWord = 'NICE!'; }
+
+            if (calloutWord || comboStreak >= 2) {
+                const subText = comboStreak >= 2 ? `COMBO x${comboStreak}  +${lineBonus}` : `+${lineBonus}`;
+                spawnCalloutBanner(calloutWord || 'GREAT!', subText);
+            } else {
+                spawnFloatingPopup(`+${lineBonus}`, lastR, lastC);
+            }
+
+            setTimeout(renderBoard, 390);
+            return true;
+        }
+
+        function spawnCalloutBanner(word, subText) {
+            const existing = boardWrapper.querySelector('.blast-callout');
+            if (existing) existing.remove();
+            const banner = document.createElement('div');
+            banner.className = 'blast-callout';
+            banner.innerHTML = `<div class="callout-word">${word}</div>${subText ? `<div class="callout-sub">${subText}</div>` : ''}`;
+            boardWrapper.appendChild(banner);
+            setTimeout(() => banner.remove(), 1150);
+        }
+
+        function spawnFloatingPopup(text, r, c) {
+            const popup = document.createElement('div');
+            popup.className = 'floating-popup';
+            popup.textContent = text;
+            popup.style.left = `${Math.min(80, Math.max(20, ((c + 0.5) / GRID_SIZE) * 100))}%`;
+            popup.style.top = `${Math.min(80, Math.max(20, ((r + 0.5) / GRID_SIZE) * 100))}%`;
+            boardWrapper.appendChild(popup);
+            setTimeout(() => popup.remove(), 860);
+        }
+
+        function checkGameOver() {
+            const remaining = trayPieces.filter(p => p !== null);
+            if (remaining.length === 0) return;
+            for (const piece of remaining) {
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    for (let c = 0; c < GRID_SIZE; c++) {
+                        if (canPlace(piece.matrix, r, c)) return;
+                    }
+                }
+            }
+            sfxGameOver();
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-best').textContent = bestScore;
+            setTimeout(() => document.getElementById('gameover-modal').classList.add('active'), 450);
+        }
+
+        function setupEvents() {
+            slots.forEach((slot, idx) => slot.addEventListener('pointerdown', (e) => handleDragStart(e, idx)));
+            window.addEventListener('pointermove', handleDragMove);
+            window.addEventListener('pointerup', handleDragEnd);
+            window.addEventListener('pointercancel', handleDragEnd);
+            document.getElementById('play-again-btn').addEventListener('click', startNewGame);
+            document.getElementById('voice-line-btn').addEventListener('click', triggerColorfulBlocksEffect);
+            document.getElementById('custom-voice-input').addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                setCustomRecordingBlob(file, true);
+                triggerColorfulBlocksEffect();
+            });
+        }
+
+        function handleDragStart(e, slotIndex) {
+            const piece = trayPieces[slotIndex];
+            if (!piece) return;
+            e.preventDefault();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            sfxPickup();
+            cellSize = gridEl.children[0].getBoundingClientRect().width;
+            slots[slotIndex].classList.add('dragging');
+            const rows = piece.matrix.length, cols = piece.matrix[0].length;
+            dragLayer.innerHTML = '';
+            const dragGrid = document.createElement('div');
+            dragGrid.className = 'drag-grid';
+            dragGrid.style.gridTemplateColumns = `repeat(${cols}, ${cellSize}px)`;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const block = document.createElement('div');
+                    block.style.width = `${cellSize}px`;
+                    block.style.height = `${cellSize}px`;
+                    if (piece.matrix[r][c]) { block.className = 'drag-block'; block.style.backgroundColor = piece.color; }
+                    dragGrid.appendChild(block);
+                }
+            }
+            dragLayer.appendChild(dragGrid);
+            dragLayer.style.display = 'block';
+            activeDrag = { slotIndex, piece, rows, cols, offsetY: e.pointerType === 'touch' ? 75 : 20, targetR: null, targetC: null };
+            updateDragPosition(e.clientX, e.clientY);
+        }
+
+        function updateDragPosition(clientX, clientY) {
+            if (!activeDrag) return;
+            const pieceWidth = activeDrag.cols * (cellSize + 4) - 4;
+            const pieceHeight = activeDrag.rows * (cellSize + 4) - 4;
+            const left = clientX - pieceWidth / 2;
+            const top = clientY - pieceHeight / 2 - activeDrag.offsetY;
+            dragLayer.style.transform = `translate(${left}px, ${top}px)`;
+            const gridRect = gridEl.getBoundingClientRect();
+            const step = (gridRect.width + 4) / GRID_SIZE;
+            const col = Math.round((left - gridRect.left) / step);
+            const row = Math.round((top - gridRect.top) / step);
+            if (canPlace(activeDrag.piece.matrix, row, col)) {
+                activeDrag.targetR = row;
+                activeDrag.targetC = col;
+                showGhostAndPreview(activeDrag.piece, row, col);
+            } else {
+                activeDrag.targetR = null;
+                activeDrag.targetC = null;
+                clearGhosts();
+            }
+        }
+
+        function handleDragMove(e) { if (!activeDrag) return; e.preventDefault(); updateDragPosition(e.clientX, e.clientY); }
+
+        function handleDragEnd() {
+            if (!activeDrag) return;
+            const { slotIndex, targetR, targetC } = activeDrag;
+            dragLayer.style.display = 'none';
+            dragLayer.innerHTML = '';
+            slots[slotIndex].classList.remove('dragging');
+            clearGhosts();
+            if (targetR !== null && targetC !== null) placePiece(slotIndex, targetR, targetC);
+            activeDrag = null;
+        }
+
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
+
+
